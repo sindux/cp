@@ -2,17 +2,20 @@
 
 module d1a_tb;
 
-    // Inputs
+    // Parameters
+    localparam CLK_PERIOD = 10;
+
+    // Testbench signals
     reg clk;
     reg rst;
     reg valid_instr;
     reg is_L;
     reg [15:0] steps;
 
-    // Outputs
+    // DUT output
     wire [31:0] zero_count;
 
-    // Instantiate the Unit Under Test (UUT)
+    // Instantiate the design under test (DUT)
     d1a uut (
         .clk(clk),
         .rst(rst),
@@ -22,72 +25,101 @@ module d1a_tb;
         .zero_count(zero_count)
     );
 
-    // Clock generation
+    // Clock generator
     initial begin
         clk = 0;
-        forever #5 clk = ~clk;
+        forever #(CLK_PERIOD/2) clk = ~clk;
     end
 
-    // Task to apply an instruction
-    task apply_instr;
-        input       direction;
-        input [15:0] num_steps;
+    // Task to process an input file
+    task process_file;
+        input string filename;
+        integer fd, ret;
+        reg [7:0] direction;
+        integer steps_val;
+
         begin
-            @(posedge clk);
-            is_L = (direction == "L");
-            steps = num_steps;
-            valid_instr = 1;
-            @(posedge clk);
-            valid_instr = 0;
+            fd = $fopen(filename, "r");
+            if (fd == 0) begin
+                $display("Error: Could not open file %s", filename);
+                $finish;
+            end
+
+            // Reading file line by line
+            while (!$feof(fd)) begin
+                // Use $fscanf to parse the character and number from each line
+                ret = $fscanf(fd, "%c%d\n", direction, steps_val);
+                if (ret == 2) begin
+                    @(posedge clk);
+                    is_L <= (direction == "L");
+                    steps <= steps_val;
+                    valid_instr <= 1;
+                    @(posedge clk);
+                    valid_instr <= 0;
+                end
+            end
+            $fclose(fd);
         end
     endtask
 
     // Main test sequence
     initial begin
-        // File handling
-        integer file;
-        reg [8*32-1:0] line;
-        reg [8*1-1:0] direction;
-        integer num_steps;
-        integer count;
+        $display("Starting d1a testbench...");
 
-        // Reset
+        // ===============================================
+        // Test case 1: tests/d1-s.txt
+        // ===============================================
+        $display("Running test case 1: tests/d1-s.txt");
+        // Reset the DUT
         rst = 1;
         valid_instr = 0;
         is_L = 0;
         steps = 0;
-        #20;
+        #(CLK_PERIOD * 2);
         rst = 0;
-        #5;
+        #(CLK_PERIOD);
 
-        // Open test data file
-        file = $fopen("tests/d1-s.txt", "r");
-        if (file == 0) begin
-            $display("Error: Could not open test file.");
-            $finish;
-        end
+        // Process the file
+        process_file("tests/d1-s.txt");
 
-        // Read and process file line by line
-        while (!$feof(file)) begin
-            count = $fscanf(file, "%c%d\n", direction, num_steps);
-            if (count == 2) begin
-                apply_instr(direction, num_steps);
-            end
-        end
-
-        $fclose(file);
-
-        #10;
+        // Wait a cycle for the last instruction to be processed
+        #(CLK_PERIOD);
 
         // Check the result
         if (zero_count == 3) begin
-            $display("Test passed! zero_count = %d", zero_count);
+            $display("PASS: Test case 1 (tests/d1-s.txt). Expected 3, got %d", zero_count);
         end else begin
-            $display("Test failed! Expected zero_count = 3, but got %d", zero_count);
+            $error("FAIL: Test case 1 (tests/d1-s.txt). Expected 3, got %d", zero_count);
         end
+        #CLK_PERIOD;
 
+        // ===============================================
+        // Test case 2: tests/d1.txt
+        // ===============================================
+        $display("Running test case 2: tests/d1.txt");
+        // Reset the DUT
+        rst = 1;
+        #(CLK_PERIOD * 2);
+        rst = 0;
+        #(CLK_PERIOD);
+
+        // Process the file
+        process_file("tests/d1.txt");
+
+        // Wait a cycle for the last instruction to be processed
+        #(CLK_PERIOD);
+
+        // Check the result
+        if (zero_count == 1023) begin
+            $display("PASS: Test case 2 (tests/d1.txt). Expected 1023, got %d", zero_count);
+        end else begin
+            $error("FAIL: Test case 2 (tests/d1.txt). Expected 1023, got %d", zero_count);
+        end
+        #CLK_PERIOD;
+
+        // End simulation
+        $display("All tests finished.");
         $finish;
     end
 
 endmodule
-`
