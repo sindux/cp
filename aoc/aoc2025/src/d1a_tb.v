@@ -64,6 +64,8 @@ module d1a_tb;
 
     // Main test sequence
     initial begin
+        $dumpfile("d1a_tb.vcd");
+        $dumpvars(0, uut);
         $display("Starting d1a testbench...");
 
         // ===============================================
