@@ -17,23 +17,13 @@ module d1a (
     output reg [31:0] zero_count
 );
 
-    // Internal state register for the position. It is a signed value.
-    // The range of pos is -99 to 99, so 8 bits is sufficient.
-    reg signed [7:0] pos;
+    // Internal state register for the position. It holds values from 0 to 99.
+    reg [6:0] pos;
+    wire [6:0] next_pos;
 
-    // Wires for calculating the next position.
-    // A wider intermediate wire is used to prevent overflow during addition
-    // before the modulo operation.
-    wire signed [24:0] next_pos_intermediate;
-    wire signed [7:0] next_pos;
-    wire signed [16:0] signed_steps;
-
-    // Logic to calculate the change in position
-    assign signed_steps = is_L ? -$signed(steps) : $signed(steps);
-
-    // Logic to calculate the next position
-    assign next_pos_intermediate = pos + signed_steps;
-    assign next_pos = next_pos_intermediate % 100;
+    // Logic to calculate the next position using unsigned arithmetic
+    wire [15:0] steps_mod_100 = steps % 100;
+    assign next_pos = is_L ? (pos + 100 - steps_mod_100) % 100 : (pos + steps_mod_100) % 100;
 
     // Sequential logic for state updates
     always @(posedge clk) begin
