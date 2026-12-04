@@ -1,3 +1,4 @@
+#[allow(unused_imports)]
 use std::{cmp::{Ordering, Reverse}, collections::{BTreeSet, BinaryHeap, HashMap, HashSet, VecDeque}, fmt::Debug, fs, io::{self, BufRead}, iter::FlatMap, str::FromStr};
 
 pub fn read(f: String) -> Vec<String>
@@ -77,4 +78,66 @@ pub fn d1a(input: Vec<String>) -> String {
 
 pub fn d1b(input: Vec<String>) -> String {
     d1(input, false)
+}
+
+pub fn d2a(input: Vec<String>) -> String {
+    let waypoints = "roygbv";
+    let mut dist = 0;
+    let mut pos = 0;
+    for i in input[0].chars() {
+        let mut next = waypoints.find(i).unwrap();
+        if next <= pos {
+            next += waypoints.len();
+        }
+        dist += (next as i32 - pos as i32).abs();
+        pos = next % waypoints.len();
+    }
+    dist.to_string()
+}
+
+pub fn d2b(input: Vec<String>) -> String {
+    let waypoints = "roygbv";
+    let mut totaldist = 0;
+    let mut program = input[0].chars();
+    let mut program_left = program.clone().fold(HashMap::new(), |mut p, c| {
+        p.entry(c).and_modify(|e| *e += 1).or_insert(1);
+        p
+    });
+
+    fn next_farthest(waypoints: &str,cur: char) -> Vec<(char, i32)> {
+        let mut next = Vec::new();
+
+        let curpos = waypoints.find(cur).unwrap();
+        for c in waypoints.chars() {
+            let mut nextpos = waypoints.find(c).unwrap();
+            if nextpos <= curpos {
+                nextpos +=  waypoints.len();
+            }
+            next.push((c, nextpos as i32 - curpos as i32));
+        }
+        next.sort_unstable_by_key(|(_,dist)| Reverse(*dist));
+        next
+    }
+
+    let farthest = waypoints.chars().fold(HashMap::new(), |mut nexts, c| {
+        nexts.insert(c, next_farthest(waypoints, c));
+        nexts
+    });
+
+    let mut cur = program.next().unwrap();
+    while !program_left.is_empty() {
+        let next = farthest.get(&cur).unwrap();
+        for (c, dist) in next {
+            if program_left.contains_key(c) {
+                program_left.entry(*c).and_modify(|e| *e -= 1);
+                if program_left[c] == 0 {
+                    program_left.remove(c);
+                }
+                totaldist += dist;
+                cur = *c;
+                break;
+            }
+        }
+    }
+    totaldist.to_string()
 }
