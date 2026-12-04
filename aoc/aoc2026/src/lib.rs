@@ -141,3 +141,30 @@ pub fn d2b(input: Vec<String>) -> String {
     }
     totaldist.to_string()
 }
+
+pub fn d3a(input: Vec<String>) -> String {
+    let grid = vs2vvc(input);
+    let trees: HashSet<(usize, usize)> = grid.iter().enumerate()
+        .flat_map(|(y, row)| {
+            row.iter().enumerate()
+                .filter(|&(_, ch)| *ch == '#')
+                .map(move |(x, _)| (y, x))
+        }).collect();
+    let treeys: HashSet<usize> = trees.iter().map(|(y, _)| *y).collect();
+    let mut count = 0;
+    for (y1, x1) in &trees {
+        for y2 in &treeys {
+            if *y2>*y1 {
+                let height = *y2 - *y1;
+                let x2 = *x1 + height;
+                let topright = (*y1, x2);
+                let bottomleft = (*y2, *x1);
+                let bottomright = (*y2, x2);
+                if trees.contains(&topright) && trees.contains(&bottomleft) && trees.contains(&bottomright) {
+                    count+=1;
+                }
+            }
+        }
+    }
+    count.to_string()
+}
