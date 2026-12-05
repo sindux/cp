@@ -197,39 +197,43 @@ pub fn d3b(input: Vec<String>) -> String {
 }
 
 
-pub fn d4a(input: Vec<String>) -> String {
-    fn solve1(s: &str) -> usize {
-        let cnt: HashMap<char, Vec<usize>> = s.chars().enumerate().fold(HashMap::new(), |mut h, (i, c)| {
-            if c != '?' {
-                let e = h.entry(c).or_default();
-                e.push(i);
-            }
-            h
-        });
-        if cnt.len() <= 1 {
-            return 1
+fn d4(s: &str) -> usize {
+    let cnt: HashMap<char, Vec<usize>> = s.chars().enumerate().fold(HashMap::new(), |mut h, (i, c)| {
+        if c != '?' {
+            let e = h.entry(c).or_default();
+            e.push(i);
         }
-
-        'partloop: for part in 2..s.len() {
-            let newposforchar: Vec<HashSet<usize>> = cnt.iter().map(|(_, v)| {
-                v.iter().map(|pos| pos%part).collect()
-            }).collect();
-            // make sure each char is mapped to uniq location
-            
-            let mut used = HashSet::new();
-            for p in newposforchar {
-                if p.intersection(&used).count() > 0 {
-                    continue 'partloop;
-                }
-                used.extend(p);
-            }
-            return part
-        }
-        s.len()
+        h
+    });
+    if cnt.len() <= 1 {
+        return 1
     }
 
+    'partloop: for part in 2..s.len() {
+        let newposforchar: Vec<HashSet<usize>> = cnt.iter().map(|(_, v)| {
+            v.iter().map(|pos| pos%part).collect()
+        }).collect();
+        // make sure each char is mapped to uniq location
+        
+        let mut used = HashSet::new();
+        for p in newposforchar {
+            if p.intersection(&used).count() > 0 {
+                continue 'partloop;
+            }
+            used.extend(p);
+        }
+        return part
+    }
+    s.len()
+}
+
+pub fn d4a(input: Vec<String>) -> String {
     //7421 too low
     //8759 too high
 
-    input.iter().map(|f|solve1(f)).sum::<usize>().to_string()
+    input.iter().map(|f|d4(f)).sum::<usize>().to_string()
+}
+
+pub fn d4b(input: Vec<String>) -> String {
+   d4(&input.concat()).to_string()
 }
