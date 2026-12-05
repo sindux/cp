@@ -168,3 +168,30 @@ pub fn d3a(input: Vec<String>) -> String {
     }
     count.to_string()
 }
+
+pub fn d3b(input: Vec<String>) -> String {
+    let grid = vs2vvc(input);
+    let trees: HashSet<(i32, i32)> = grid.iter().enumerate()
+        .flat_map(|(y, row)| {
+            row.iter().enumerate()
+                .filter(|&(_, ch)| *ch == '#')
+                .map(move |(x, _)| (y as i32, x as i32))
+        }).collect();
+    let mut count = 0;
+    for (y1, x1) in &trees {
+        for (y2, x2) in &trees {
+            if *y2>=*y1 && *x2>=*x1 {
+                let topright = (*y2, *x2);
+                let xdist = x2 - x1;
+                let ydist = y2 - y1;
+                if xdist+ydist==0 || xdist==0 {continue;}
+                let bottomright = (*y2 + xdist, *x2-ydist);
+                let bottomleft = (*y1+xdist, x1-ydist);
+                if trees.contains(&topright) && trees.contains(&bottomleft) && trees.contains(&bottomright) {
+                    count+=1;
+                }
+            }
+        }
+    }
+    count.to_string()
+}
