@@ -237,3 +237,104 @@ pub fn d4a(input: Vec<String>) -> String {
 pub fn d4b(input: Vec<String>) -> String {
    d4(&input.concat()).to_string()
 }
+
+#[derive(Debug)]
+enum Ops {
+    Num(i32),
+    Mul(i32),
+    Div(i32),
+    Repl(i32, i32),
+    Oct,
+    Bksp
+}
+
+#[derive(Debug)]
+struct D5Calc {
+    n: i32,
+}
+
+impl D5Calc {
+    pub fn new() -> D5Calc {
+        D5Calc { n: 0 }
+    }
+
+    pub fn apply(&self, op: &Ops) -> D5Calc {
+        match op {
+            Ops::Num(n) => D5Calc {n: self.n*10 + n},
+            Ops::Bksp => D5Calc {n: self.n/10},
+            Ops::Div(n) => D5Calc {n: self.n/n},
+            Ops::Mul(n) => D5Calc {n: self.n * n},
+            Ops::Repl(a, b, ) => {
+                if self.n == 0 {
+                    return D5Calc {
+                        n: if *a == 0 { *b } else { 0 },
+                    };
+                }
+                let mut cur = self.n;
+                let mut next = 0;
+                let mut mult = 1;
+                while cur > 0 {
+                    let mut d = cur%10;
+                    if d == *a { d = *b };
+                    next += d*mult;
+                    mult*=10;
+                    cur/=10;
+                }
+                D5Calc {n: next}
+            },
+            Ops::Oct => {
+                let mut cur = self.n;
+                let mut next = 0;
+                let mut mult = 1;
+                while cur > 0 {
+                    let d = cur % 8;
+                    next += d*mult;
+                    mult*=10;
+                    cur/=8;
+                }
+                D5Calc { n: next }
+            }
+        }
+    }
+    pub fn parse(s: &str) -> Ops {
+        let s = s.strip_prefix("[").unwrap().strip_suffix("]").unwrap();
+        if s == "oct" {
+            Ops::Oct
+        } else if s == "bksp" {
+            Ops::Bksp
+        } else if s.starts_with("*") {
+            let n = s[1..].parse::<i32>().unwrap();
+            Ops::Mul(n)
+        } else if s.starts_with("/") {
+            let n = s[1..].parse::<i32>().unwrap();
+            Ops::Div(n)
+        } else if s.contains("->") {
+            let mut parts = s.split("->");
+            let a = parts.next().unwrap().parse::<i32>().unwrap();
+            let b = parts.next().unwrap().parse::<i32>().unwrap();
+            Ops::Repl(a, b)
+        } else {
+            let n = s.parse::<i32>().unwrap();
+            Ops::Num(n)
+        }
+    }
+}
+
+pub fn d5a(input: Vec<String>) -> String {
+    let input: Vec<_> = input[0].split(' ').map(D5Calc::parse).collect();
+    // println!("{input:?}");
+
+    fn dfs(input: &[Ops], n: i32, cur: D5Calc, res: &mut HashSet<i32>) {
+        res.insert(cur.n);
+        if n < 3 {
+            for i in input {
+                dfs(input, n+1, cur.apply(i), res)
+            }
+        }
+    }
+
+    let mut res = HashSet::new();
+    dfs(&input, 0, D5Calc::new(), &mut res);
+    res.iter().sum::<i32>().to_string()
+    // 16068 too low.
+}
