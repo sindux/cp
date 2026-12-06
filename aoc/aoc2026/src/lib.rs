@@ -248,7 +248,7 @@ enum Ops {
     Bksp
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone, Copy)]
 struct D5Calc {
     n: i32,
 }
@@ -331,6 +331,31 @@ pub fn d5a(input: Vec<String>) -> String {
                 dfs(input, n+1, cur.apply(i), res)
             }
         }
+    }
+
+    let mut res = HashSet::new();
+    dfs(&input, 0, D5Calc::new(), &mut res);
+    res.iter().sum::<i32>().to_string()
+    // 16068 too low.
+}
+
+pub fn d5b(input: Vec<String>) -> String {
+    let input: Vec<_> = input[0].split(' ').map(D5Calc::parse).collect();
+    // println!("{input:?}");
+
+    fn dfs(input: &[Ops], n: i32, cur: D5Calc, res: &mut HashSet<i32>) {
+        if res.contains(&cur.n) { return; }
+        res.insert(cur.n);
+        // if n < input.len() as i32 {
+            let orig = cur;
+            for i in input {
+                let mut next = cur.apply(i);
+                if next.n > 9999 {
+                    next = orig;
+                }
+                dfs(input, n+1, next, res)
+            }
+        // }
     }
 
     let mut res = HashSet::new();
