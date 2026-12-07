@@ -1,3 +1,4 @@
+use std::vec;
 #[allow(unused_imports)]
 use std::{cmp::{Ordering, Reverse}, collections::{BTreeSet, BinaryHeap, HashMap, HashSet, VecDeque}, fmt::Debug, fs, io::{self, BufRead}, iter::FlatMap, str::FromStr};
 
@@ -362,4 +363,75 @@ pub fn d5b(input: Vec<String>) -> String {
     dfs(&input, 0, D5Calc::new(), &mut res);
     res.iter().sum::<i32>().to_string()
     // 16068 too low.
+}
+
+pub fn d6a(input: Vec<String>) -> String {
+    let edges: HashMap<_, _> = input.into_iter().map(|v| {
+        let mut v = v.split('-');
+        let from = v.next().unwrap().parse::<usize>().unwrap();
+        let tos = v.next().unwrap();
+        let tos: Vec<_> = tos.split(',').map(|s|s.parse::<usize>().unwrap()).collect();
+        (from, tos)
+    }).collect();
+
+    let mut adjs = edges.clone();
+    for (from, tos) in edges {
+        for to in tos {
+            adjs.entry(to).or_default().push(from);
+        }
+    }
+    let mut adjsByEdgeCount: HashMap<usize, HashSet<usize>> = adjs.iter().fold(HashMap::new(), |mut h, (f, tos)| {
+        h.entry(tos.len()).or_default().insert(*f);
+        h
+    });
+
+    let n = (adjs.len() as f32).sqrt() as usize;
+    assert!(n*n == adjs.len());
+
+    let mut grid = vec![vec![0usize; n]; n];
+    // println!("{adjs:?} {} {} {:?}", (adjs.len() as f32).sqrt(), adjs.len(), grid);
+    // println!("{:?}", adjsByEdgeCount);
+    
+    fn dfs(adjs: &HashMap<usize, Vec<usize>>, grid: &mut Vec<Vec<usize>>, y: usize, x: usize, adjsByEdgeCount: &HashMap<usize, HashSet<usize>>, used: &mut HashSet<usize>) -> bool {
+        if y >=grid.len() {
+            // println!("found {grid:?}");
+            return true;
+        }
+        let is_corner = (y==0 && x==0) || (y==0 && x==grid.len()-1) ||
+            (y==grid.len()-1 && x==0) || (y==grid.len()-1 && x==grid.len()-1);
+        let is_border = (y==0) || (y==grid.len()-1) || (x==0) || (x==grid.len()-1);
+
+        let candidates = if is_corner {
+            adjsByEdgeCount.get(&2) }
+        else if is_border {
+            adjsByEdgeCount.get(&3) }
+        else { 
+            adjsByEdgeCount.get(&4) }.unwrap();
+
+        assert!(!candidates.is_empty());
+
+        for c in candidates {
+            if !used.contains(c) {
+                let allowedAdjs = adjs.get(&c).unwrap();
+
+                // check left & up
+                if x>0 && !allowedAdjs.contains(&grid[y][x-1]) {continue;}
+                if y>0 && !allowedAdjs.contains(&grid[y-1][x]) {continue;}
+
+                grid[y][x]=*c;
+                used.insert(*c);
+                let mut nx = x + 1;
+                let ny = if nx>=grid.len() { nx=0; y+1} else {y};
+                let res = dfs(adjs, grid, ny, nx, adjsByEdgeCount, used);
+                if res { return true;}
+                grid[y][x]=0;
+                used.remove(c);
+            }
+        }
+        false
+    }
+    dfs(&adjs, &mut grid, 0, 0, &mut adjsByEdgeCount, &mut HashSet::new());
+    // println!("{n:?} {grid:?}");
+
+    grid[n/2][n/2].to_string()
 }
