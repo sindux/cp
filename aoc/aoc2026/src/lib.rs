@@ -1,4 +1,3 @@
-use std::vec;
 #[allow(unused_imports)]
 use std::{cmp::{Ordering, Reverse}, collections::{BTreeSet, BinaryHeap, HashMap, HashSet, VecDeque}, fmt::Debug, fs, io::{self, BufRead}, iter::FlatMap, str::FromStr};
 
@@ -365,7 +364,7 @@ pub fn d5b(input: Vec<String>) -> String {
     // 16068 too low.
 }
 
-pub fn d6a(input: Vec<String>) -> String {
+fn d6(input: Vec<String>) -> Vec<Vec<usize>> {
     let edges: HashMap<_, _> = input.into_iter().map(|v| {
         let mut v = v.split('-');
         let from = v.next().unwrap().parse::<usize>().unwrap();
@@ -380,7 +379,7 @@ pub fn d6a(input: Vec<String>) -> String {
             adjs.entry(to).or_default().push(from);
         }
     }
-    let mut adjsByEdgeCount: HashMap<usize, HashSet<usize>> = adjs.iter().fold(HashMap::new(), |mut h, (f, tos)| {
+    let mut adjs_by_edge_count: HashMap<usize, HashSet<usize>> = adjs.iter().fold(HashMap::new(), |mut h, (f, tos)| {
         h.entry(tos.len()).or_default().insert(*f);
         h
     });
@@ -392,7 +391,7 @@ pub fn d6a(input: Vec<String>) -> String {
     // println!("{adjs:?} {} {} {:?}", (adjs.len() as f32).sqrt(), adjs.len(), grid);
     // println!("{:?}", adjsByEdgeCount);
     
-    fn dfs(adjs: &HashMap<usize, Vec<usize>>, grid: &mut Vec<Vec<usize>>, y: usize, x: usize, adjsByEdgeCount: &HashMap<usize, HashSet<usize>>, used: &mut HashSet<usize>) -> bool {
+    fn dfs(adjs: &HashMap<usize, Vec<usize>>, grid: &mut Vec<Vec<usize>>, y: usize, x: usize, adjs_by_edge_count: &HashMap<usize, HashSet<usize>>, used: &mut HashSet<usize>) -> bool {
         if y >=grid.len() {
             // println!("found {grid:?}");
             return true;
@@ -402,27 +401,27 @@ pub fn d6a(input: Vec<String>) -> String {
         let is_border = (y==0) || (y==grid.len()-1) || (x==0) || (x==grid.len()-1);
 
         let candidates = if is_corner {
-            adjsByEdgeCount.get(&2) }
+            adjs_by_edge_count.get(&2) }
         else if is_border {
-            adjsByEdgeCount.get(&3) }
+            adjs_by_edge_count.get(&3) }
         else { 
-            adjsByEdgeCount.get(&4) }.unwrap();
+            adjs_by_edge_count.get(&4) }.unwrap();
 
         assert!(!candidates.is_empty());
 
         for c in candidates {
             if !used.contains(c) {
-                let allowedAdjs = adjs.get(&c).unwrap();
+                let allowed_adjs = adjs.get(&c).unwrap();
 
                 // check left & up
-                if x>0 && !allowedAdjs.contains(&grid[y][x-1]) {continue;}
-                if y>0 && !allowedAdjs.contains(&grid[y-1][x]) {continue;}
+                if x>0 && !allowed_adjs.contains(&grid[y][x-1]) {continue;}
+                if y>0 && !allowed_adjs.contains(&grid[y-1][x]) {continue;}
 
                 grid[y][x]=*c;
                 used.insert(*c);
                 let mut nx = x + 1;
                 let ny = if nx>=grid.len() { nx=0; y+1} else {y};
-                let res = dfs(adjs, grid, ny, nx, adjsByEdgeCount, used);
+                let res = dfs(adjs, grid, ny, nx, adjs_by_edge_count, used);
                 if res { return true;}
                 grid[y][x]=0;
                 used.remove(c);
@@ -430,8 +429,90 @@ pub fn d6a(input: Vec<String>) -> String {
         }
         false
     }
-    dfs(&adjs, &mut grid, 0, 0, &mut adjsByEdgeCount, &mut HashSet::new());
+    dfs(&adjs, &mut grid, 0, 0, &mut adjs_by_edge_count, &mut HashSet::new());
+    return grid
     // println!("{n:?} {grid:?}");
+}
 
+pub fn d6a(input: Vec<String>) -> String {
+    let grid = d6(input);
+    let n = grid.len();
     grid[n/2][n/2].to_string()
+}
+
+pub fn d6b(input: Vec<String>) -> String {
+    let grid = d6(input);
+    let n = grid.len();
+    // println!("{grid:?}");
+
+    let tofind = if n < 10 { // sample
+        HashMap::from([
+            (1, (11,20)),
+            (2, (10,22)),
+            (3, (12,20)),
+            (7, (-1,-1)),
+    ])} else {
+        HashMap::from([
+            (1, (47,30)),
+            (2, (29,59)),
+            (3, (56,35)),
+            (2026, (-1,-1)),
+    ])};
+    let coords: HashMap<_, _> = grid.iter().enumerate().flat_map(|(y,row)| {
+        row.iter().enumerate().filter_map(|(x, cell)| {
+            tofind.contains_key(cell).then_some((*cell, (y, x)))
+        }).collect::<Vec<_>>()
+    }).collect();
+    
+    let mut coords: Vec<_> = coords.into_iter().collect();
+
+    fn ismatch(tofind: &HashMap<usize, (i32, i32)>, coords: &Vec<(usize, (usize, usize))>) -> Option<(i32, i32)> {
+        let mut coords: Vec<_, _> = coords.clone();
+        for _ in 0..4 {
+            let coordsdiff:HashSet<_> = coords.iter().filter_map(|(light, (y,x))| {
+                let (newy, newx) = tofind.get(light).unwrap();
+                if *newy == -1 { None } else {
+                    Some((*newy as i32-*y as i32, *newx as i32-*x as i32))}
+            }).collect();
+            // println!("{coords:?} {coordsdiff:?}");
+            if coordsdiff.len() == 1 {
+                return Some(coordsdiff.into_iter().next().unwrap());
+            }
+            let first = coords.remove(0);
+            coords.push(first);
+        }
+        None
+    }
+
+    fn rotate(coords: Vec<(usize, (usize, usize))>, n: usize) -> Vec<(usize, (usize, usize))> {
+        coords.iter().map(|(id, (y,x))| {
+            let newy = *x;
+            let newx = n as i32 - *y as i32 - 1;
+            (*id, (newy as usize, newx as usize))
+        }).collect()
+    }
+    fn flip(coords: Vec<(usize, (usize, usize))>, n: usize) -> Vec<(usize, (usize, usize))> {
+        coords.iter().map(|(id, (y,x))| {
+            let newx = n - x - 1;
+            (*id, (*y, newx))
+        }).collect()
+    }
+
+    let mut ans = None;
+    'outer: for _ in 0..2 { // flip
+        for _ in 0..4 {  // rotate
+            ans = ismatch(&tofind, &coords);
+            if ans.is_some() {
+                break 'outer
+            }
+            coords = rotate(coords, n);
+        }
+        coords = flip(coords, n);
+    }
+
+    // println!("{ans:?} {coords:?}");
+    let idtofind = coords.into_iter().filter(|(id,_)| {*id == 7 || *id == 2026}).collect::<Vec<_>>();
+    let idtofind = idtofind.first().unwrap();
+    let y = (idtofind.1.0 + ans.unwrap().0 as usize, idtofind.1.1 + ans.unwrap().1 as usize);
+    format!("{y:?}")
 }
