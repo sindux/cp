@@ -1,5 +1,6 @@
 #[allow(unused_imports)]
 use std::{cmp::{Ordering, Reverse}, collections::{BTreeSet, BinaryHeap, HashMap, HashSet, VecDeque}, fmt::Debug, fs, io::{self, BufRead}, iter::FlatMap, str::FromStr};
+use regex::Regex;
 
 pub fn read(f: String) -> Vec<String>
 {
@@ -515,4 +516,71 @@ pub fn d6b(input: Vec<String>) -> String {
     let idtofind = idtofind.first().unwrap();
     let y = (idtofind.1.0 + ans.unwrap().0 as usize, idtofind.1.1 + ans.unwrap().1 as usize);
     format!("{y:?}")
+}
+
+#[derive(Debug)]
+enum D7Inst {
+    IsAt(i32, i32),
+    IsFrom(i32, i32, String),
+    IsBetween(String, String),
+}
+
+fn d7(input: Vec<String>) -> String {
+    fn solve(graph: &HashMap<String, D7Inst>, id: &str) -> (i32, i32) {
+        let ans = 
+        match graph.get(id).unwrap() {
+            D7Inst::IsAt(y, x) => (*y,*x),
+            D7Inst::IsFrom(y, x, from) =>  {
+                let from = solve(graph, from);
+                (from.0 + y, from.1 + x)
+            },
+            D7Inst::IsBetween(from, to) => {
+                let from = solve(graph, from);
+                let to = solve(graph, to);
+                ((from.0+to.0) / 2, (from.1+to.1)/2)
+            }
+            _ => unreachable!()
+        };
+        // println!("{id:?} {ans:?}");
+        ans
+    }
+    
+    fn parse(input: Vec<String>) -> HashMap<String, D7Inst> {
+        let isat = Regex::new(r"^(?<id>\w+) is at (?<y>\d+),(?<x>\d+)").unwrap();
+        let isfrom = Regex::new(r"^(?<id>\w+) is (?<dy>[-+]\d+),(?<dx>[-+]\d+) from (?<idfrom>\w+)").unwrap();
+        let isbetween = Regex::new(r"^(?<id>\w+) is between (?<ida>\w+) and (?<idb>\w+)").unwrap();
+
+        let mut ans = HashMap::new();
+        for i in input {
+            let (id, ins) = if let Some(c1) = isat.captures(&i) {
+                let y = c1["id"].to_owned();
+                let dy = c1["y"].parse::<i32>().unwrap();
+                let dx = c1["x"].parse::<i32>().unwrap();
+                (y, D7Inst::IsAt(dy, dx))
+            } else if let Some(c) = isfrom.captures(&i) {
+                let idto = c["id"].to_owned();
+                let dy = c["dy"].parse::<i32>().unwrap();
+                let dx = c["dx"].parse::<i32>().unwrap();
+                let idfrom = c["idfrom"].to_owned();
+                (idto, D7Inst::IsFrom(dy, dx, idfrom))
+            } else if let Some(c) = isbetween.captures(&i) {
+                let idto = c["id"].to_owned();
+                let ida = c["ida"].to_owned();
+                let idb = c["idb"].to_owned();
+                (idto, D7Inst::IsBetween(ida, idb))
+            } else {
+                unreachable!()
+            };
+            ans.insert(id,  ins);
+        }
+        ans
+    }
+    let graph = parse(input);
+    // println!("{graph:?}");
+    let ans = solve(&graph, "SHOVEL");
+    format!("{ans:?}")
+}
+
+pub fn d7a(input: Vec<String>) -> String {
+    d7(input).to_string()
 }
