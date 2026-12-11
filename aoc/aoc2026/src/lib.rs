@@ -653,3 +653,47 @@ pub fn d7b(input: Vec<String>) -> String {
     "".to_string()
 }
  
+pub fn d8a(input: Vec<String>) -> String {
+    /*
+seed:             0-4
+step 1: 0         5     =>>  0
+step 2: rev 1-2   6-7   =>>  2 -1
+step 3: rev 2-4   8-10  =>>  4 -3 -2
+step 4: rev 3-6   11-14 =>>  6 -5 -4 -3          ==> 2-0- 4-3
+step 5: rev 4-8   15-19 =>>  8 -7 -6 -5 -4       ==> 4- 1-2 -0- 4
+step 6: rev 5-10  20-25 =>> 10 -9 -8 -7 -6 -5    ==> 2-3-4 -  1-2  0
+step 7: rev 6-12  26-32 =>> 12-11-10 -9 -8 -7 -6 
+abcdeacbedccaedebcaecdebca
+    */
+    let seed = input[0].split(": ").nth(1).unwrap().as_bytes();
+    let start = input[1].split(": ").nth(1).unwrap().parse::<usize>().unwrap();
+    let len = input[2].split(": ").nth(1).unwrap().parse::<usize>().unwrap();
+    println!("{seed:?} {start} {len}");
+    // let mut map = vec![];
+    // let mut pos = seed.len() as i32;
+    // let mut step = 1;
+    // while pos < start+len {
+    //     map.push((pos, step-1, step));  // target, src, length
+    //     pos+=step;
+    //     step+=1;
+    // }
+    // println!("{map:?}");
+
+    let mut map:Vec<_> = (0..seed.len()).collect();
+    let mut ans = vec![];
+    ans.reserve((start+len) as usize);
+    let mut step = 1;
+    while map.len() < start+len {
+        for s in (0..step).rev() {
+            let p = map[step+s-1];
+            map.push(p);
+            if map.len()>=start && ans.len()< len {
+                ans.push(seed[p] as char);
+            }
+            if ans.len()>=len { break; }
+        }
+        step+=1;
+    }
+    println!("{map:?}");
+    ans.into_iter().collect()
+}
