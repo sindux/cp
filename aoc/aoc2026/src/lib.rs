@@ -744,52 +744,84 @@ fn d9possibilities() -> HashMap<char, D9Neighbours> {
     ]);
 }
 
-fn d9deduce(grid: &mut [Vec<char>], canbe: &HashMap<char, D9Neighbours>) -> Vec<Vec<Option<HashSet<char>>>> {
+fn d9deduce(grid: &mut [Vec<char>], canbe: &HashMap<char, D9Neighbours>, around: Option<(usize, usize)>) -> (Vec<Vec<Option<HashSet<char>>>>, usize, usize, usize, usize) {
     let h = grid.len();
     let w = grid[0].len();
-    let mut cells:Vec<Vec<Option<HashSet<char>>>> = vec![vec![None; w]; h];
-
-    // borders
-    cells[0][0] = Some(HashSet::from(['F']));
-    cells[0][w-1] = Some(HashSet::from(['7']));
-    cells[h-1][0] = Some(HashSet::from(['L']));
-    cells[h-1][w-1] = Some(HashSet::from(['J']));
-    for y in 1..h-1 {
-        cells[y][0] = Some(HashSet::from(['|', 'F', 'L']));
-        cells[y][w-1] = Some(HashSet::from(['|', '7', 'J']));
+    let (mut cells, y1, x1, y2, x2) = if let Some((aroundy, aroundx)) = around {
+        let y1 = aroundy.saturating_sub(2);
+        let y2 = aroundy.saturating_add(2).min(h-1);
+        let x1 = aroundx.saturating_sub(2);
+        let x2 = aroundx.saturating_add(2).min(w-1);
+        let cells: Vec<Vec<Option<HashSet<char>>>> = vec![vec![None; 5]; 5];
+        (cells, y1, x1, y2, x2)
+    } else {
+        let cells:Vec<Vec<Option<HashSet<char>>>> = vec![vec![None; w]; h];
+        (cells, 0, 0, h-1, w-1)
+    };
+    // println!("dedude border {y1},{x1} {y2},{x2}");
+    if y1 == 0 {
+        for x in x1..=x2 {
+            if x == 0 {
+                cells[y1-y1][x-x1] = Some(HashSet::from(['F']));
+            }
+            else if x == w-1 {
+                cells[y1-y1][x-x1] = Some(HashSet::from(['7']));
+            } else {
+                cells[y1-y1][x-x1] = Some(HashSet::from(['-', 'F', '7']));
+            }
+        }
     }
-    for x in 1..w-1 {
-        cells[0][x] = Some(HashSet::from(['-', 'F', '7']));
-        cells[h-1][x] = Some(HashSet::from(['-', 'L', 'J']));
+    if y2 == h - 1 {
+        for x in x1..=x2 {
+            if x == 0 {
+                cells[y2-y1][x-x1] = Some(HashSet::from(['L']));
+            }
+            else if x == w-1 {
+                cells[y2-y1][x-x1] = Some(HashSet::from(['J']));
+            } else {
+                cells[y2-y1][x-x1] = Some(HashSet::from(['-', 'L', 'J']));
+            }
+        }
     }
+    for y in y1..=y2 {
+        if x1==0 && cells[y-y1][x1-x1].is_none() {
+            cells[y-y1][0] = Some(HashSet::from(['|', 'F', 'L']));
+        }
+        if x2==w-1 && cells[y-y1][x2-x1].is_none() {
+            cells[y-y1][w-1-x1] = Some(HashSet::from(['|', '7', 'J']));
+        }
+    }
+    // println!("border {y1},{x1} {y2},{x2} {cells:?}");
 
-    for (y,row) in grid.iter().enumerate() {
-        for (x, cell) in row.iter().enumerate() {
-            if let Some((up, right, down, left)) = canbe.get(cell) {
-                if y>0 {
-                    cells[y-1][x] = cells[y-1][x].as_mut().and_then(|c|
+    for y in y1..=y2 {
+        for x in x1..=x2 {
+            let cell = grid[y][x];
+            if let Some((up, right, down, left)) = canbe.get(&cell) {
+                // println!("fill {y} {x} {cell}");
+                if y>0 && y-1>=y1 {
+                    cells[y-1-y1][x-x1] = cells[y-1-y1][x-x1].as_mut().and_then(|c|
                         Some(c.intersection(up).copied().collect())
                     ).or_else(|| Some(up.clone()));
                 }
-                if y<h-1 {
-                    cells[y+1][x] = cells[y+1][x].as_mut().and_then(|c|
+                if y+1<=y2 {
+                    cells[y+1-y1][x-x1] = cells[y+1-y1][x-x1].as_mut().and_then(|c|
                         Some(c.intersection(down).copied().collect())
                     ).or_else(|| Some(down.clone()));
                 }
-                if x>0 {
-                    cells[y][x-1] = cells[y][x-1].as_mut().and_then(|c|
+                if x>0 && x-1>=x1 {
+                    cells[y-y1][x-1-x1] = cells[y-y1][x-1-x1].as_mut().and_then(|c|
                         Some(c.intersection(left).copied().collect())
                     ).or_else(|| Some(left.clone()));
                 }
-                if x<w-1 {
-                    cells[y][x+1] = cells[y][x+1].as_mut().and_then(|c|
+                if x+1<=x2 {
+                    cells[y-y1][x+1-x1] = cells[y-y1][x+1-x1].as_mut().and_then(|c|
                         Some(c.intersection(right).copied().collect())
                     ).or_else(|| Some(right.clone()));
                 }
             }
         }
     }
-    cells
+    (cells, y1, x1, y2, x2)
 }
 
 fn d9solve(input: Vec<String>) -> Vec<Vec<char>> {
@@ -797,8 +829,8 @@ fn d9solve(input: Vec<String>) -> Vec<Vec<char>> {
     let canbe = d9possibilities();
     
     fn deduceandfill(grid: &mut [Vec<char>], canbe: &HashMap<char, D9Neighbours>) -> i64 {
-        let cells = d9deduce(grid, canbe);
-        // println!("{cells:?}");
+        let (cells, _, _, _, _) = d9deduce(grid, canbe, None);
+        // println!("deduce {cells:?}");
         let mut changed = 0;
         for (y,row) in grid.iter_mut().enumerate() {
             for (x, cell) in row.iter_mut().enumerate() {
@@ -814,9 +846,11 @@ fn d9solve(input: Vec<String>) -> Vec<Vec<char>> {
                 }
             }
         }
+        // println!("{}", vvc2str(&grid));
         changed
     }
-    
+
+    // println!("{}", vvc2str(&grid));
     while deduceandfill(&mut grid, &canbe)>0 {};
     grid
 }
@@ -849,7 +883,7 @@ pub fn d9a(input: Vec<String>) -> String {
 
 pub fn d9b(input: Vec<String>) -> String {
     let mut grid = d9solve(input);
-    // println!("{}", vvc2str(&grid));   
+    println!("deduced\n{}", vvc2str(&grid));   
     let canbe = d9possibilities();
 
     let canmove = HashMap::from([
@@ -866,19 +900,24 @@ pub fn d9b(input: Vec<String>) -> String {
         if visited.len() == tovisit {
             return true
         }
-        let nexts = d9deduce(grid, canbe);
+        let (nexts, y1, x1, y2, x2) = d9deduce(grid, canbe, Some((y, x)));
         if let Some(canmoves) = canmove.get(&grid[y][x]) {
             for [dy,dx] in canmoves {
                 let (ny, nx) = (y as i32+dy, x as i32+dx);
                 if ny>=0 && ny < grid.len() as i32 && nx>=0 && nx<grid[0].len() as i32 {
                     let ny = ny as usize;
                     let nx = nx as usize;
-                    if !visited.contains(&(ny, nx)) && let Some(next) = &nexts[ny][nx] {
+                    // println!("{ny},{nx} {y1},{x1} {y2},{x2} {:?}", nexts);
+                    if !visited.contains(&(ny, nx)) && let Some(next) = &nexts[ny-y1][nx-x1] {
                         visited.insert((ny, nx));
                         for n in next {
                             let save = grid[ny][nx];
                             if save == '.' {
                                 grid[ny][nx] = *n;
+                            } else if save == '#' {
+                                continue;
+                            } else if save != *n {
+                                continue;
                             }
                             if dfs(l+1, grid, ny, nx, canbe, visited, canmove, tovisit) {
                                 return true
@@ -911,6 +950,24 @@ pub fn d9b(input: Vec<String>) -> String {
             }
         }
     }
-    println!("{}", vvc2str(&grid));
+    println!("finish\n{}", vvc2str(&grid));
     d9cost(&grid).to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_d9s() {
+        for (file, expected) in [
+            ("d9s1.txt", "290521"),
+            ("d9s2.txt", "50104"),
+            ("d9s3.txt", "1853455"),
+        ] {
+            let input = read(format!("src/{file}"));
+            assert_eq!(d9a(input), expected, "failed for {file}");
+        }
+    }
+
 }
