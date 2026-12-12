@@ -24,15 +24,16 @@ fn ss2vvc(grid: &[&str]) -> Vec<Vec<char>> {
 }
 
 #[allow(dead_code)]
-fn vvc_find(grid: &[Vec<char>], what: char) -> (usize, usize) {
+fn vvc_find(grid: &[Vec<char>], what: char) -> Vec<(usize, usize)> {
+    let mut ans = vec![];
     for (y, row) in grid.iter().enumerate() {
         for (x, ch) in row.iter().enumerate() {
             if *ch == what {
-                return (y,x)
+                ans.push((y,x));
             }
         }
     }
-    panic!("Cannot find {what} in {}", vvc2str(grid));
+    ans
 }
 
 #[allow(dead_code)]
@@ -896,7 +897,7 @@ pub fn d9b(input: Vec<String>) -> String {
     ]);
 
     fn dfs(l: i32, grid: &mut [Vec<char>], y:usize, x:usize, canbe: &HashMap<char, D9Neighbours>, visited: &mut HashSet<(usize, usize)>, canmove: &HashMap<char, Vec<[i32;2]>>, tovisit: usize) -> bool {
-        // println!("{l} ---> {y} {x}\n{}", vvc2str(grid));
+        println!("{l} ---> {y} {x}\n{}", "-");//vvc2str(grid));
         if visited.len() == tovisit {
             return true
         }
@@ -954,6 +955,71 @@ pub fn d9b(input: Vec<String>) -> String {
     d9cost(&grid).to_string()
 }
 
+
+fn d10parse(input: Vec<String>) -> Vec<Vec<Vec<char>>> {
+    let mut ans = vec![];
+    let mut grid = vec![];
+    for line in vs2vvc(input) {
+        if line.is_empty() {
+            ans.push(std::mem::take(&mut grid));
+        } else {
+            grid.push(line);
+        }
+    }
+    if !grid.is_empty() {
+        ans.push(grid);
+    }
+    ans
+}
+
+fn d10solve(grid: &[Vec<char>]) -> Vec<Vec<i64>> {
+    let h = grid.len();
+    let w = grid[0].len();
+
+    let robots = vvc_find(grid, '@');
+    let solve1 = |&(y, x)| {
+        let mut q = VecDeque::new();
+        q.push_back((y,x,0));
+        let mut ans = vec![];
+        let mut visited = HashSet::new();
+
+        while let Some((y,x, d)) = q.pop_front() {
+            visited.insert((y,x));
+            for (dy,dx) in [(0,1), (0,-1), (-1,0), (1,0)] {
+                let ny = y as i32 + dy;
+                let nx = x as i32 + dx;
+                if ny>=0 && ny<h as i32 && nx>=0 && nx < w as i32 {
+                    let ny = ny as usize;
+                    let nx = nx as usize;
+                    if grid[ny][nx]!='#' && !visited.contains(&(ny, nx)) {
+                        visited.insert((ny, nx));
+                        if grid[ny][nx]=='S' {
+                            ans.push(d+1);
+                        } else {
+                            q.push_back((ny, nx, d+1));
+                        }
+                    }
+                }
+            }
+        }
+        ans
+    };
+
+    let dists: Vec<_> = robots.iter().map(solve1).collect();
+    // println!("{} {:?}", vvc2str(grid), dists);
+    dists
+}
+
+pub fn d10a(input: Vec<String>) -> String {
+    let input = d10parse(input);
+    let mut ans = 1;
+    for i in input {
+        // println!("\n\n-{}-", vvc2str(&i));
+        ans *= d10solve(&i).iter().flatten().sum::<i64>();
+    }
+    ans.to_string()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -969,5 +1035,6 @@ mod tests {
             assert_eq!(d9a(input), expected, "failed for {file}");
         }
     }
+
 
 }
