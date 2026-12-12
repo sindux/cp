@@ -704,7 +704,7 @@ abcdeacbedccaedebcaecdebca
     // println!("{:?}", map);
     let mut ans: Vec<_> = (start..start+len).collect();
 
-    fn reduce(pos: &mut [usize], map: &[(usize, usize,  usize)], start: usize, seedlen: usize) -> bool {
+    fn reduce(pos: &mut [usize], map: &[(usize, usize,  usize)], seedlen: usize) -> bool {
         let mut can_reduce = false;
         for p in pos {        
             let mapi = map.partition_point(|x| x.0+x.2 -1 < *p);
@@ -723,7 +723,7 @@ abcdeacbedccaedebcaecdebca
         }
         can_reduce
     }
-    while reduce(&mut ans, &map, start, seed.len()) {
+    while reduce(&mut ans, &map, seed.len()) {
         println!("{ans:?}");
     };
     ans.into_iter().map(|a|seed[a] as char).collect()
@@ -731,11 +731,9 @@ abcdeacbedccaedebcaecdebca
 
 
 
-pub fn d9a(input: Vec<String>) -> String {
-    let mut grid = vs2vvc(input);
-
-    type Neighbours = (HashSet<char>, HashSet<char>, HashSet<char>, HashSet<char>); // up, right, down, left
-    let canbe = HashMap::from([
+type D9Neighbours = (HashSet<char>, HashSet<char>, HashSet<char>, HashSet<char>); // up, right, down, left
+fn d9possibilities() -> HashMap<char, D9Neighbours> {
+    return HashMap::from([
         ('#', (HashSet::from(['-', 'L', 'J']), HashSet::from(['|', 'F', 'L']), HashSet::from(['-', 'F', '7']), HashSet::from(['|', '7', 'J']))),
         ('|', (HashSet::from(['|', 'F', '7']), HashSet::from(['|', 'F', 'L']), HashSet::from(['|', 'L', 'J']), HashSet::from(['|', '7', 'J']))),
         ('-', (HashSet::from(['-', 'L', 'J']), HashSet::from(['-', '7', 'J']), HashSet::from(['-', 'F', '7']), HashSet::from(['-', 'F', 'L']))),
@@ -744,6 +742,86 @@ pub fn d9a(input: Vec<String>) -> String {
         ('L', (HashSet::from(['|', 'F', '7']), HashSet::from(['-', '7', 'J']), HashSet::from(['-', 'F', '7']), HashSet::from(['|', '7', 'J']))),
         ('J', (HashSet::from(['|', 'F', '7']), HashSet::from(['|', 'F', 'L']), HashSet::from(['-', 'F', '7']), HashSet::from(['-', 'F', 'L']))),
     ]);
+}
+
+fn d9deduce(grid: &mut [Vec<char>], canbe: &HashMap<char, D9Neighbours>) -> Vec<Vec<Option<HashSet<char>>>> {
+    let h = grid.len();
+    let w = grid[0].len();
+    let mut cells:Vec<Vec<Option<HashSet<char>>>> = vec![vec![None; w]; h];
+
+    // borders
+    cells[0][0] = Some(HashSet::from(['F']));
+    cells[0][w-1] = Some(HashSet::from(['7']));
+    cells[h-1][0] = Some(HashSet::from(['L']));
+    cells[h-1][w-1] = Some(HashSet::from(['J']));
+    for y in 1..h-1 {
+        cells[y][0] = Some(HashSet::from(['|', 'F', 'L']));
+        cells[y][w-1] = Some(HashSet::from(['|', '7', 'J']));
+    }
+    for x in 1..w-1 {
+        cells[0][x] = Some(HashSet::from(['-', 'F', '7']));
+        cells[h-1][x] = Some(HashSet::from(['-', 'L', 'J']));
+    }
+
+    for (y,row) in grid.iter().enumerate() {
+        for (x, cell) in row.iter().enumerate() {
+            if let Some((up, right, down, left)) = canbe.get(cell) {
+                if y>0 {
+                    cells[y-1][x] = cells[y-1][x].as_mut().and_then(|c|
+                        Some(c.intersection(up).copied().collect())
+                    ).or_else(|| Some(up.clone()));
+                }
+                if y<h-1 {
+                    cells[y+1][x] = cells[y+1][x].as_mut().and_then(|c|
+                        Some(c.intersection(down).copied().collect())
+                    ).or_else(|| Some(down.clone()));
+                }
+                if x>0 {
+                    cells[y][x-1] = cells[y][x-1].as_mut().and_then(|c|
+                        Some(c.intersection(left).copied().collect())
+                    ).or_else(|| Some(left.clone()));
+                }
+                if x<w-1 {
+                    cells[y][x+1] = cells[y][x+1].as_mut().and_then(|c|
+                        Some(c.intersection(right).copied().collect())
+                    ).or_else(|| Some(right.clone()));
+                }
+            }
+        }
+    }
+    cells
+}
+
+fn d9solve(input: Vec<String>) -> Vec<Vec<char>> {
+    let mut grid = vs2vvc(input);
+    let canbe = d9possibilities();
+    
+    fn deduceandfill(grid: &mut [Vec<char>], canbe: &HashMap<char, D9Neighbours>) -> i64 {
+        let cells = d9deduce(grid, canbe);
+        // println!("{cells:?}");
+        let mut changed = 0;
+        for (y,row) in grid.iter_mut().enumerate() {
+            for (x, cell) in row.iter_mut().enumerate() {
+                if let Some(c1) = &cells[y][x] {
+                    if c1.len()==1 {
+                        let repl =  c1.iter().next().unwrap();
+                        if *cell=='.' {
+                            *cell = *repl;
+                            changed+=1;
+                            // println!("{y} {x} {cell} {} {c}", (1+y as i64+(x as i64)*1000) * cost.get(cell).unwrap());
+                        }
+                    }
+                }
+            }
+        }
+        changed
+    }
+    
+    while deduceandfill(&mut grid, &canbe)>0 {};
+    grid
+}
+
+fn d9cost(grid: &[Vec<char>]) -> i64 {
     let cost = HashMap::from([
         ('|', 2i64),
         ('-', 3),
@@ -759,78 +837,80 @@ pub fn d9a(input: Vec<String>) -> String {
             }
         }
     }
-    fn deduce(grid: &mut [Vec<char>], canbe: &HashMap<char, Neighbours>, cost: &HashMap<char, i64>) -> i64 {
-        let h = grid.len();
-        let w = grid[0].len();
-        let mut cells:Vec<Vec<Option<HashSet<char>>>> = vec![vec![None; w]; h];
+    c
+}
 
-        // borders
-        cells[0][0] = Some(HashSet::from(['F']));
-        cells[0][w-1] = Some(HashSet::from(['7']));
-        cells[h-1][0] = Some(HashSet::from(['L']));
-        cells[h-1][w-1] = Some(HashSet::from(['J']));
-        for y in 1..h-1 {
-            cells[y][0] = Some(HashSet::from(['|', 'F', 'L']));
-            cells[y][w-1] = Some(HashSet::from(['|', '7', 'J']));
+pub fn d9a(input: Vec<String>) -> String {
+    let grid = d9solve(input);
+    // println!("{}", vvc2str(&grid));
+    d9cost(&grid).to_string()
+}
+
+
+pub fn d9b(input: Vec<String>) -> String {
+    let mut grid = d9solve(input);
+    // println!("{}", vvc2str(&grid));   
+    let canbe = d9possibilities();
+
+    let canmove = HashMap::from([
+        ('-', vec!([0,-1], [0,1])),
+        ('|', vec!([1,0], [-1,0])),
+        ('F', vec!([1,0], [0,1])),
+        ('7', vec!([1,0], [0,-1])),
+        ('L', vec!([-1,0], [0,1])),
+        ('J', vec!([-1,0], [0,-1])),
+    ]);
+
+    fn dfs(l: i32, grid: &mut [Vec<char>], y:usize, x:usize, canbe: &HashMap<char, D9Neighbours>, visited: &mut HashSet<(usize, usize)>, canmove: &HashMap<char, Vec<[i32;2]>>, tovisit: usize) -> bool {
+        // println!("{l} ---> {y} {x}\n{}", vvc2str(grid));
+        if visited.len() == tovisit {
+            return true
         }
-        for x in 1..w-1 {
-            cells[0][x] = Some(HashSet::from(['-', 'F', '7']));
-            cells[h-1][x] = Some(HashSet::from(['-', 'L', 'J']));
-        }
-
-
-        for (y,row) in grid.iter().enumerate() {
-            for (x, cell) in row.iter().enumerate() {
-                if let Some((up, right, down, left)) = canbe.get(cell) {
-                    if y>0 {
-                        cells[y-1][x] = cells[y-1][x].as_mut().and_then(|c|
-                            Some(c.intersection(up).copied().collect())
-                        ).or_else(|| Some(up.clone()));
-                    }
-                    if y<h-1 {
-                        cells[y+1][x] = cells[y+1][x].as_mut().and_then(|c|
-                            Some(c.intersection(down).copied().collect())
-                        ).or_else(|| Some(down.clone()));
-                    }
-                    if x>0 {
-                        cells[y][x-1] = cells[y][x-1].as_mut().and_then(|c|
-                            Some(c.intersection(left).copied().collect())
-                        ).or_else(|| Some(left.clone()));
-                    }
-                    if x<w-1 {
-                        cells[y][x+1] = cells[y][x+1].as_mut().and_then(|c|
-                            Some(c.intersection(right).copied().collect())
-                        ).or_else(|| Some(right.clone()));
-                    }
-                }
-            }
-        }
-
-        println!("{cells:?}");
-        let mut c = 0;
-        for (y,row) in grid.iter_mut().enumerate() {
-            for (x, cell) in row.iter_mut().enumerate() {
-                if let Some(c1) = &cells[y][x] {
-                    if c1.len()==1 {
-                        let repl =  c1.iter().next().unwrap();
-                        if *cell=='.' {
-                            *cell = *repl;
-                            c += (1 + y as i64 + (x as i64)*1000) * cost.get(cell).unwrap();
-                            println!("{y} {x} {cell} {} {c}", (1+y as i64+(x as i64)*1000) * cost.get(cell).unwrap());
+        let nexts = d9deduce(grid, canbe);
+        if let Some(canmoves) = canmove.get(&grid[y][x]) {
+            for [dy,dx] in canmoves {
+                let (ny, nx) = (y as i32+dy, x as i32+dx);
+                if ny>=0 && ny < grid.len() as i32 && nx>=0 && nx<grid[0].len() as i32 {
+                    let ny = ny as usize;
+                    let nx = nx as usize;
+                    if !visited.contains(&(ny, nx)) && let Some(next) = &nexts[ny][nx] {
+                        visited.insert((ny, nx));
+                        for n in next {
+                            let save = grid[ny][nx];
+                            if save == '.' {
+                                grid[ny][nx] = *n;
+                            }
+                            if dfs(l+1, grid, ny, nx, canbe, visited, canmove, tovisit) {
+                                return true
+                            }
+                            grid[ny][nx] = save;
                         }
+                        visited.remove(&(ny, nx));
                     }
                 }
             }
         }
-        c
+
+        false
     }
 
-    println!("{}", vvc2str(&grid));
-    loop {
-        let c1 = deduce(&mut grid, &canbe, &cost);
-        c+=c1;
-        if c1==0 {break;}
-        println!("{c1}\n{}", vvc2str(&grid));
+    let mut tovisit = 0;
+    for y in 0..grid.len() {
+        for x in 0..grid[0].len() {
+            if grid[y][x]!='#' {tovisit+=1}
+        }
     }
-    c.to_string()
+
+    for y in 0..grid.len() {
+        for x in 0..grid[0].len() {
+            if grid[y][x]!='#' {
+                let mut visited = HashSet::new();
+                visited.insert((y,x));
+                dfs(0, &mut grid, y, x, &canbe, &mut visited, &canmove, tovisit);
+                break;
+            }
+        }
+    }
+    println!("{}", vvc2str(&grid));
+    d9cost(&grid).to_string()
 }
