@@ -972,50 +972,166 @@ fn d10parse(input: Vec<String>) -> Vec<Vec<Vec<char>>> {
     ans
 }
 
-fn d10solve(grid: &[Vec<char>]) -> Vec<Vec<i64>> {
-    let h = grid.len();
-    let w = grid[0].len();
+pub fn d10a(input: Vec<String>) -> String {
+    let input = d10parse(input);
+    fn solve(grid: &[Vec<char>]) -> Vec<Vec<i64>> {
+        let h = grid.len();
+        let w = grid[0].len();
 
-    let robots = vvc_find(grid, '@');
-    let solve1 = |&(y, x)| {
-        let mut q = VecDeque::new();
-        q.push_back((y,x,0));
-        let mut ans = vec![];
-        let mut visited = HashSet::new();
+        let robots = vvc_find(grid, '@');
+        let solve1 = |&(y, x)| {
+            let mut q = VecDeque::new();
+            q.push_back((y,x,0));
+            let mut ans = vec![];
+            let mut visited = HashSet::new();
 
-        while let Some((y,x, d)) = q.pop_front() {
-            visited.insert((y,x));
-            for (dy,dx) in [(0,1), (0,-1), (-1,0), (1,0)] {
-                let ny = y as i32 + dy;
-                let nx = x as i32 + dx;
-                if ny>=0 && ny<h as i32 && nx>=0 && nx < w as i32 {
-                    let ny = ny as usize;
-                    let nx = nx as usize;
-                    if grid[ny][nx]!='#' && !visited.contains(&(ny, nx)) {
-                        visited.insert((ny, nx));
-                        if grid[ny][nx]=='S' {
-                            ans.push(d+1);
-                        } else {
-                            q.push_back((ny, nx, d+1));
+            while let Some((y,x, d)) = q.pop_front() {
+                visited.insert((y,x));
+                for (dy,dx) in [(0,1), (0,-1), (-1,0), (1,0)] {
+                    let ny = y as i32 + dy;
+                    let nx = x as i32 + dx;
+                    if ny>=0 && ny<h as i32 && nx>=0 && nx < w as i32 {
+                        let ny = ny as usize;
+                        let nx = nx as usize;
+                        if grid[ny][nx]!='#' && !visited.contains(&(ny, nx)) {
+                            visited.insert((ny, nx));
+                            if grid[ny][nx]=='S' {
+                                ans.push(d+1);
+                            } else {
+                                q.push_back((ny, nx, d+1));
+                            }
                         }
                     }
                 }
             }
-        }
-        ans
-    };
+            ans
+        };
 
-    let dists: Vec<_> = robots.iter().map(solve1).collect();
-    // println!("{} {:?}", vvc2str(grid), dists);
-    dists
-}
+        let dists: Vec<_> = robots.iter().map(solve1).collect();
+        // println!("{} {:?}", vvc2str(grid), dists);
+        dists
+    }
 
-pub fn d10a(input: Vec<String>) -> String {
-    let input = d10parse(input);
     let mut ans = 1;
     for i in input {
         // println!("\n\n-{}-", vvc2str(&i));
-        ans *= d10solve(&i).iter().flatten().sum::<i64>();
+        ans *= solve(&i).iter().flatten().sum::<i64>();
+    }
+    ans.to_string()
+}
+
+pub fn d10b(input: Vec<String>) -> String {
+    let input = d10parse(input);
+
+    #[derive(Debug, Clone)]
+    struct State {
+        y: usize,
+        x: usize,
+        i: usize,
+        d: usize,
+        done: bool,
+        visited: HashSet<(usize, usize)>,
+    }
+
+    fn solve(grid: &[Vec<char>]) -> i64 {
+        let h = grid.len();
+        let w = grid[0].len();
+
+        let robots = vvc_find(grid, '@');
+
+        let mut q = VecDeque::new();
+        q.push_back(robots.iter().enumerate().map(|(i,r)| State {
+            y: r.0, x: r.1, i: i, d: 0, done: false, visited: HashSet::from([(r.0,r.1)])
+        }).collect::<Vec<_>>());
+
+        let next1 = |t: &State, was_done: bool| -> Vec<State> {
+            let mut nextpos: Vec<_> = vec![];
+            if was_done {
+                // stay (hit wall)
+                nextpos.push(State {
+                    y: t.y, x: t.x, i: t.i, d: t.d+1, done: true, visited: HashSet::new()
+                });
+            }
+            let mut hit_s = false;
+            for &(dy,dx) in [(0,1), (0,-1), (-1,0), (1,0)].iter() {
+                let ny = t.y as i32 + dy;
+                let nx = t.x as i32 + dx;
+                if ny>=0 && ny<h as i32 && nx>=0 && nx < w as i32 {
+                    let ny = ny as usize;
+                    let nx = nx as usize;
+                    if grid[ny][nx]!='#' {
+                        let mut waiting = false;
+                        if was_done {
+                            // either move back or move to S
+                            let move_to_s = grid[t.y][t.x]!='S' && grid[ny][nx]=='S';
+                            let move_back = grid[t.y][t.x]=='S' && grid[ny][nx]!='S';
+                            if  move_to_s || move_back {
+                                waiting = true;
+                            }
+                        }
+                        if waiting || !t.visited.contains(&(ny, nx)) {
+                            hit_s |= grid[ny][nx]=='S';
+                            let mut ns = State {
+                                y: ny,
+                                x: nx,
+                                i: t.i,
+                                d: t.d+1,
+                                done: was_done || hit_s,
+                                visited: t.visited.clone()
+                            };
+                            
+                            ns.visited.insert((ny, nx));
+                            nextpos.push(ns);
+                            if was_done || hit_s {break;}
+                        }
+                    }
+                }
+            }
+            if !was_done && hit_s {
+                // remove all non-S position
+                nextpos = nextpos.into_iter().filter(|n| grid[n.y][n.x]=='S').collect();
+            }
+            nextpos
+        };
+
+        let mut ans = 0;
+        let mut was_done = [false; 4];
+        while let Some(turn) = q.pop_front() {
+            let mut nextpos = vec![];
+            for t in &turn {
+                nextpos.extend(next1(t, was_done[t.i]));
+            }
+
+            let mut finish = [false; 4];
+            for np in &nextpos {
+                was_done[np.i] |= np.done;
+                finish[np.i] |= grid[np.y][np.x]=='S';
+            }
+            for (i, &f) in finish.iter().enumerate() {
+                if f {
+                    // remove all other state
+                    nextpos = nextpos.into_iter().filter(|n| n.i != i || grid[n.y][n.x]=='S').collect();
+                }
+            }
+            let all_finish = finish.iter().all(|f|*f);
+
+            //println!("{} {} {nextpos:?} {all_done:?}", turn[0].d+1, nextpos.len());
+            println!("{} {} {:?} {all_finish:?}", turn[0].d+1, nextpos.len(), nextpos.iter().
+              filter(|n|n.i==0).map(|n| (n.y, n.x, n.done)).collect::<Vec<_>>());
+
+            if all_finish {
+                ans = turn[0].d+1;
+                break;
+            }
+            q.push_back(nextpos);
+        }
+        ans as i64
+    }
+
+    let mut ans = 1;
+    for i in input {
+        println!("\n\n{}-", vvc2str(&i));
+        ans *= solve(&i);
     }
     ans.to_string()
 }
