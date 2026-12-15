@@ -1136,6 +1136,66 @@ pub fn d10b(input: Vec<String>) -> String {
     ans.to_string()
 }
 
+#[derive(Debug)]
+enum D11Inst {
+    Plus(i64, Option<(i64, fn(&i64, &i64) -> bool)>),
+    Sub(i64, Option<(i64, fn(&i64, &i64) -> bool)>),
+}
+
+fn d11parse(input: Vec<String>) -> Vec<D11Inst> {
+    let re = Regex::new(r"acc = (?<lhs>[-\w]+) (?<op>[-+]) (?<rhs>[-\w]+)(\sif acc (?<if>[<>]) (?<ifop>[-\d]+))?").unwrap();
+    input.into_iter().map(|i| {
+        let i = re.captures(&i).unwrap();
+        // println!("{} {} {} {} {}", &i["op"], &i["lhs"], &i["rhs"]);
+        let cond = i.name("if").map(|ifop| {
+            (i["ifop"].parse::<i64>().unwrap(), 
+                if &i["if"]==">" { i64::ge } else {i64::le})
+        });
+        if &i["op"] == "+" {
+            D11Inst::Plus(i["rhs"].parse::<i64>().unwrap(), cond)
+        }
+        else {
+            D11Inst::Sub(i["lhs"].parse::<i64>().unwrap(), cond)
+        }
+    }).collect()
+}
+
+pub fn d11a(input: Vec<String>) -> String {
+    let input = d11parse(input);
+
+    fn evalcond(acc: &i64, cond: Option<(i64, fn(&i64, &i64) -> bool)>) -> bool {
+        cond.map_or(true, |cond| {
+            cond.1(acc, &cond.0)
+        })
+    }
+
+    let mut acc = 2026;
+    for i in input {
+        acc = match i {
+            D11Inst::Plus(rhs, cond) => {
+                if evalcond(&acc, cond) {
+                    acc + rhs
+                } else {
+                    acc
+                }
+            },
+            D11Inst::Sub(rhs, cond) => {
+                if evalcond(&acc, cond) {
+                    rhs - acc
+                } else {
+                    acc
+                }
+            }
+        };
+        // println!("{i:?} {acc:?}");
+    }
+
+    // 6170980581405 too high
+
+    acc.to_string()
+}
+
+
 #[cfg(test)]
 mod tests {
     use super::*;
