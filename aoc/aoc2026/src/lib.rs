@@ -1023,109 +1023,84 @@ pub fn d10a(input: Vec<String>) -> String {
 pub fn d10b(input: Vec<String>) -> String {
     let input = d10parse(input);
 
-    #[derive(Debug, Clone)]
+    #[derive(Clone, Debug)]
     struct State {
         y: usize,
         x: usize,
-        i: usize,
+    }
+    
+    #[derive(Debug)]
+    struct TurnState {
         d: usize,
-        done: bool,
-        visited: HashSet<(usize, usize)>,
+        states: Vec<State>,
     }
 
     fn solve(grid: &[Vec<char>]) -> i64 {
-        let h = grid.len();
-        let w = grid[0].len();
-
         let robots = vvc_find(grid, '@');
 
         let mut q = VecDeque::new();
-        q.push_back(robots.iter().enumerate().map(|(i,r)| State {
-            y: r.0, x: r.1, i: i, d: 0, done: false, visited: HashSet::from([(r.0,r.1)])
-        }).collect::<Vec<_>>());
+        let initial = TurnState {
+            d: 0,
+            states: robots.iter().map(|r| State {
+                y: r.0, x: r.1}).collect(),
+            
+        };
+        q.push_back(initial);
 
-        let next1 = |t: &State, was_done: bool| -> Vec<State> {
-            let mut nextpos: Vec<_> = vec![];
-            if was_done {
-                // stay (hit wall)
-                nextpos.push(State {
-                    y: t.y, x: t.x, i: t.i, d: t.d+1, done: true, visited: HashSet::new()
-                });
+        fn trymove<'a>(grid: &[Vec<char>], t: &'a State, dy: i32, dx: i32) -> (usize, usize, &'a State) {
+            let ny = t.y as i32 + dy;
+            let nx = t.x as i32 + dx;
+            let ny = ny as usize;
+            let nx = nx as usize;
+            if grid[ny][nx]=='#' {
+                (t.y,t.x,t)
             }
-            let mut hit_s = false;
+            else {
+                (ny,nx, t)
+            }
+        }
+
+        let next1 = |ts: &[State]| -> Vec<Vec<State>> {
+            let mut nextpos: Vec<Vec<State>> = vec![];
             for &(dy,dx) in [(0,1), (0,-1), (-1,0), (1,0)].iter() {
-                let ny = t.y as i32 + dy;
-                let nx = t.x as i32 + dx;
-                if ny>=0 && ny<h as i32 && nx>=0 && nx < w as i32 {
-                    let ny = ny as usize;
-                    let nx = nx as usize;
-                    if grid[ny][nx]!='#' {
-                        let mut waiting = false;
-                        if was_done {
-                            // either move back or move to S
-                            let move_to_s = grid[t.y][t.x]!='S' && grid[ny][nx]=='S';
-                            let move_back = grid[t.y][t.x]=='S' && grid[ny][nx]!='S';
-                            if  move_to_s || move_back {
-                                waiting = true;
-                            }
-                        }
-                        if waiting || !t.visited.contains(&(ny, nx)) {
-                            hit_s |= grid[ny][nx]=='S';
-                            let mut ns = State {
-                                y: ny,
-                                x: nx,
-                                i: t.i,
-                                d: t.d+1,
-                                done: was_done || hit_s,
-                                visited: t.visited.clone()
-                            };
-                            
-                            ns.visited.insert((ny, nx));
-                            nextpos.push(ns);
-                            if was_done || hit_s {break;}
-                        }
-                    }
+                let ns: Vec<_> = ts.iter().map(|t| trymove(grid,t, dy, dx)).collect();
+                let mut nextposthisdir: Vec<State> = vec![];
+                for (ny, nx, t) in ns {
+                    let ns = State {
+                        y: ny,
+                        x: nx,
+                    };
+                    nextposthisdir.push(ns);
                 }
-            }
-            if !was_done && hit_s {
-                // remove all non-S position
-                nextpos = nextpos.into_iter().filter(|n| grid[n.y][n.x]=='S').collect();
+                nextpos.push(nextposthisdir);
             }
             nextpos
         };
 
-        let mut ans = 0;
-        let mut was_done = [false; 4];
-        while let Some(turn) = q.pop_front() {
-            let mut nextpos = vec![];
-            for t in &turn {
-                nextpos.extend(next1(t, was_done[t.i]));
-            }
+        let mut visited = HashSet::from([robots.iter().map(|r| (r.0, r.1)).collect()]);
 
-            let mut finish = [false; 4];
-            for np in &nextpos {
-                was_done[np.i] |= np.done;
-                finish[np.i] |= grid[np.y][np.x]=='S';
+        let mut i = 0;
+        while let Some(turn) = q.pop_front() {
+            let nextpos = next1(&turn.states);
+            i+= 1;
+            if i%100000 == 0 {
+                println!("{turn:?} {}", q.len());
             }
-            for (i, &f) in finish.iter().enumerate() {
-                if f {
-                    // remove all other state
-                    nextpos = nextpos.into_iter().filter(|n| n.i != i || grid[n.y][n.x]=='S').collect();
+            for np in nextpos {
+                let nextposyx: Vec<_> = np.iter().map(|np|(np.y, np.x)).collect();
+                if !visited.contains(&nextposyx) {
+                    // println!("     => {np:?}");
+
+                    let all_finished = np.iter().all(|n|grid[n.y][n.x]=='S');
+                    if all_finished {println!("{}",turn.d+1); return turn.d as i64+1}
+
+                    visited.insert(nextposyx);
+                    q.push_back(TurnState { d: turn.d + 1, states: np});
                 }
             }
-            let all_finish = finish.iter().all(|f|*f);
-
-            //println!("{} {} {nextpos:?} {all_done:?}", turn[0].d+1, nextpos.len());
-            println!("{} {} {:?} {all_finish:?}", turn[0].d+1, nextpos.len(), nextpos.iter().
-              filter(|n|n.i==0).map(|n| (n.y, n.x, n.done)).collect::<Vec<_>>());
-
-            if all_finish {
-                ans = turn[0].d+1;
-                break;
-            }
-            q.push_back(nextpos);
+            // println!("{}, {}", turn[0].d, q.len());
         }
-        ans as i64
+        unreachable!()
     }
 
     let mut ans = 1;
