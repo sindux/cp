@@ -543,17 +543,18 @@ fn d7solve(graph: &HashMap<String, Vec<D7Inst>>, vals: &mut HashMap<String, (i32
                         vals.insert(String::from(id), ans);
                     }
                 },
-                // D7Inst::IsBetween(from, to) => {
-                //     if (from == id || to == id) && vals.get(g.0).is_some() {
-                //         let myval = vals.get(g.0).unwrap();
-                //         let otherid = if from == id { to } else { from };
-                //         if let Some(otherval) = vals.get(otherid) {
-                //             ans = ((myval.0 + otherval.0)/2, (myval.1 + otherval.1)/2);
-                //             vals.insert(String::from(id), ans);
-                //             println!("{g:?} {i:?} --> {id:?} = {ans:?}");
-                //         }
-                //     }
-                // },
+                D7Inst::IsBetween(from, to) => {
+                    if (from == id || to == id) && let Some(myval) = vals.get(g.0) {
+                        let otherid = if from == id { to } else { from };
+                        if let Some(otherval) = vals.get(otherid) && vals.get(id).is_none() {
+                            let dy = myval.0 - otherval.0;
+                            let dx = myval.1 - otherval.1;
+                            ans = (myval.0 + dy, myval.1 + dx);
+                            vals.insert(String::from(id), ans);
+                        }
+                    }
+                    
+                },
                 _ => {}
             }
         }
