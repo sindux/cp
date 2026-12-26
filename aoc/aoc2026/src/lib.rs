@@ -678,35 +678,22 @@ pub fn d7b(input: Vec<String>) -> String {
     //     }
     //     inedges
     // }
-    // for (id, insts) in &graph {
-    //     if insts.len()>1 && let Some(v) = vals.get(id) {
-    //         for i in insts {
-    //             println!("{id:?} {i:?} {v:?}");
-    //             // match i {
-    //             //     D7Inst::IsFrom(dy, dx, idfrom) => {
-                        
-                        
-    //             //     }
-    //             //     _ => {}
-    //             // }
-    //         }
-    //     }
-    //     // println!("{id:?} {inst:?}");
-    // }
-    // println!("{:?}", cnt_edges(&graph));
     while vals.get("X").is_none() {
         println!("loop known:{} total:{}", vals.len(), graph.len());
         for k in &graph {
-            d7solve(&graph, &mut vals, k.0);
             for i in &graph[k.0] {
                 match i {
                     D7Inst::IsBetween(from, to) => {
                         d7solve(&graph, &mut vals, from);
                         d7solve(&graph, &mut vals, to);
                     },
+                    D7Inst::IsFrom(_, _, from) => {
+                        d7solve(&graph, &mut vals, from);
+                    },
                     _ => {}
                 }
             }
+            d7solve(&graph, &mut vals, k.0);
         }
         println!("X: {:?}", vals.get("X"));
         println!("unsolved: {:?}", graph.keys().filter(|k| vals.get(*k).is_none()).collect::<Vec<_>>());
