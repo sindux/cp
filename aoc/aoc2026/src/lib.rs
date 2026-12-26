@@ -528,7 +528,43 @@ enum D7Inst {
 
 fn d7solve(graph: &HashMap<String, Vec<D7Inst>>, vals: &mut HashMap<String, (i32, i32)>, id: &str) -> (i32, i32) {
     let mut ans = (-1,-1);
+    if let Some(v) = vals.get(id) {
+        return v.clone();
+    }
+    
+    // handle id is not in graph key, ie. isfrom & isbetween
+    for g in graph {
+        for i in g.1 {
+            match i {
+                D7Inst::IsFrom(dy, dx, from) => {
+                    if from == id && vals.get(g.0).is_some() {
+                        let myval = vals.get(g.0).unwrap();
+                        ans = (myval.0 - dy, myval.1 - dx);
+                        vals.insert(String::from(id), ans);
+                    }
+                },
+                // D7Inst::IsBetween(from, to) => {
+                //     if (from == id || to == id) && vals.get(g.0).is_some() {
+                //         let myval = vals.get(g.0).unwrap();
+                //         let otherid = if from == id { to } else { from };
+                //         if let Some(otherval) = vals.get(otherid) {
+                //             ans = ((myval.0 + otherval.0)/2, (myval.1 + otherval.1)/2);
+                //             vals.insert(String::from(id), ans);
+                //             println!("{g:?} {i:?} --> {id:?} = {ans:?}");
+                //         }
+                //     }
+                // },
+                _ => {}
+            }
+        }
+    }
+    if ans != (-1,-1) {
+        return ans;
+    }
+
+
     if let Some(insts) = graph.get(id) {
+        // println!("{id:?} {insts:?}");
         for ins in insts {
             match ins {
                 D7Inst::IsAt(y, x) => { 
@@ -536,23 +572,23 @@ fn d7solve(graph: &HashMap<String, Vec<D7Inst>>, vals: &mut HashMap<String, (i32
                     ans = (*y, *x)
                 },
                 D7Inst::IsFrom(dy, dx, from) =>  {
-                    if let Some(myval) = vals.get(id) {
+                    if let Some(myval) = vals.get(id) && vals.get(from).is_none() {
                         ans = myval.clone();
-                        // println!("{id:?} from {from:?} --> {from:?} = {:?}", (myval.0 - dy, myval.1 - dx));
+                        println!("{insts:?}\n{id:?} from {from:?} --> {from:?} = {:?}", (myval.0 - dy, myval.1 - dx));
                         vals.insert(String::from(from), (myval.0 - dy, myval.1 - dx));
 
-                    } else {
+                    } else if vals.get(id).is_none() {
                         let fromval = d7solve(graph, vals, from);
                         if fromval.0 != -1 {
                             ans = (fromval.0 + dy, fromval.1 + dx);
                             vals.insert(String::from(id), ans);
-                            // println!("{id:?} from {from:?} --> {id:?} = {ans:?}");
+                            println!("{insts:?}\n{id:?} from {from:?} --> {id:?} = {ans:?}");
                         }
                     }
                 },
                 D7Inst::IsBetween(from, to) => {
                     if let Some(myval) = vals.get(id) {
-                        if let Some(vala) = vals.get(from) {
+                        if let Some(vala) = vals.get(from) && vals.get(to).is_none() {
                             let dy = myval.0 - vala.0;
                             let dx = myval.1 - vala.1;
                             ans = (myval.0 + dy, myval.1 + dx);
@@ -560,7 +596,7 @@ fn d7solve(graph: &HashMap<String, Vec<D7Inst>>, vals: &mut HashMap<String, (i32
                             vals.insert(String::from(to), ans);
                             // println!("{id:?} between {from:?} {to:?} ---> {to:?} = {ans:?}");
                         }
-                        else if let Some(valb) = vals.get(to) {
+                        else if let Some(valb) = vals.get(to) && vals.get(from).is_none() {
                             let dy = myval.0 - valb.0;
                             let dx = myval.1 - valb.1;
                             let ans = (myval.0 + dy, myval.1 + dx);
@@ -627,30 +663,55 @@ pub fn d7a(input: Vec<String>) -> String {
 pub fn d7b(input: Vec<String>) -> String {
     let (graph, mut vals) = d7parse(input);
     
-    fn cnt_edges(graph: &HashMap<String, D7Inst>) -> HashMap<&str, Vec<&str>> {
-        let mut inedges: HashMap<&str, Vec<&str>> = HashMap::new();
-        for (id, inst) in graph {
-            match inst {
-                D7Inst::IsAt(_, _) => {
-                    inedges.entry(id).or_default();
-                },
-                D7Inst::IsBetween(a, b) =>
-                    inedges.entry(id ).or_default().append(&mut vec![a,b]),
-                D7Inst::IsFrom(_, _, idfrom) =>
-                    inedges.entry(id).or_default().push(idfrom)
-            }
-        }
-        inedges
-    }
+    // fn cnt_edges(graph: &HashMap<String, D7Inst>) -> HashMap<&str, Vec<&str>> {
+    //     let mut inedges: HashMap<&str, Vec<&str>> = HashMap::new();
+    //     for (id, inst) in graph {
+    //         match inst {
+    //             D7Inst::IsAt(_, _) => {
+    //                 inedges.entry(id).or_default();
+    //             },
+    //             D7Inst::IsBetween(a, b) =>
+    //                 inedges.entry(id ).or_default().append(&mut vec![a,b]),
+    //             D7Inst::IsFrom(_, _, idfrom) =>
+    //                 inedges.entry(id).or_default().push(idfrom)
+    //         }
+    //     }
+    //     inedges
+    // }
+    // for (id, insts) in &graph {
+    //     if insts.len()>1 && let Some(v) = vals.get(id) {
+    //         for i in insts {
+    //             println!("{id:?} {i:?} {v:?}");
+    //             // match i {
+    //             //     D7Inst::IsFrom(dy, dx, idfrom) => {
+                        
+                        
+    //             //     }
+    //             //     _ => {}
+    //             // }
+    //         }
+    //     }
+    //     // println!("{id:?} {inst:?}");
+    // }
     // println!("{:?}", cnt_edges(&graph));
-    while vals.len() < graph.len() {
-        println!("{} {}", vals.len(), graph.len());
+    while vals.get("X").is_none() {
+        println!("loop known:{} total:{}", vals.len(), graph.len());
         for k in &graph {
             d7solve(&graph, &mut vals, k.0);
+            for i in &graph[k.0] {
+                match i {
+                    D7Inst::IsBetween(from, to) => {
+                        d7solve(&graph, &mut vals, from);
+                        d7solve(&graph, &mut vals, to);
+                    },
+                    _ => {}
+                }
+            }
         }
-        println!("{:?}", vals.get("X"));
+        println!("X: {:?}", vals.get("X"));
+        println!("unsolved: {:?}", graph.keys().filter(|k| vals.get(*k).is_none()).collect::<Vec<_>>());
     }
-    todo!()
+    format!("{:?}", vals.get("X").unwrap())
 }
  
 pub fn d8a(input: Vec<String>) -> String {
