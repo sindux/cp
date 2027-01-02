@@ -1128,93 +1128,60 @@ pub fn d10a(input: Vec<String>) -> String {
     ans.to_string()
 }
 
-pub fn d10b(input: Vec<String>) -> String {
+pub fn d10b(input: Vec<String>) -> String { 
     let input = d10parse(input);
 
-    #[derive(Clone, Debug)]
-    struct State {
-        y: usize,
-        x: usize,
-    }
-    
-    #[derive(Debug)]
-    struct TurnState {
-        d: usize,
-        states: Vec<State>,
-    }
-
     fn solve(grid: &[Vec<char>]) -> i64 {
-        let robots = vvc_find(grid, '@');
+        let mut robots: Vec<_> = vvc_find(grid, '@');
+        let mut goals = vvc_find(grid, 'S');
+        robots.sort_by_key(|&(_, x)| x);
+        goals.sort_by_key(|&(_, x)| x);
+        // println!("{} robots {:?} goals {:?}", vvc2str(grid), robots, goals);
 
-        let mut q = VecDeque::new();
-        let initial = TurnState {
-            d: 0,
-            states: robots.iter().map(|r| State {
-                y: r.0, x: r.1}).collect(),
-            
-        };
-        q.push_back(initial);
-
-        fn trymove<'a>(grid: &[Vec<char>], t: &'a State, dy: i32, dx: i32) -> (usize, usize, &'a State) {
-            let ny = t.y as i32 + dy;
-            let nx = t.x as i32 + dx;
-            let ny = ny as usize;
-            let nx = nx as usize;
-            if grid[ny][nx]=='#' {
-                (t.y,t.x,t)
-            }
-            else {
-                (ny,nx, t)
-            }
-        }
-
-        let next1 = |ts: &[State]| -> Vec<Vec<State>> {
-            let mut nextpos: Vec<Vec<State>> = vec![];
-            for &(dy,dx) in [(0,1), (0,-1), (-1,0), (1,0)].iter() {
-                let ns: Vec<_> = ts.iter().map(|t| trymove(grid,t, dy, dx)).collect();
-                let mut nextposthisdir: Vec<State> = vec![];
-                for (ny, nx, t) in ns {
-                    let ns = State {
-                        y: ny,
-                        x: nx,
-                    };
-                    nextposthisdir.push(ns);
-                }
-                nextpos.push(nextposthisdir);
-            }
-            nextpos
+        let h = |state: &[(usize, usize)]| {
+            state.iter().zip(&goals).map(|(&(y, x), &(gy, gx))| 
+                y.abs_diff(gy) + x.abs_diff(gx))
+            .max().unwrap_or_default()
         };
 
-        let mut visited = HashSet::from([robots.iter().map(|r| (r.0, r.1)).collect()]);
+        let mut q = BinaryHeap::new();
+        let mut visited = HashMap::from([(robots.clone(), 0)]);
+        q.push(Reverse((h(&robots), 0, robots)));
 
-        let mut i = 0;
-        while let Some(turn) = q.pop_front() {
-            let nextpos = next1(&turn.states);
-            i+= 1;
-            if i%100000 == 0 {
-                println!("{turn:?} {}", q.len());
+        while let Some(Reverse((_, d, state))) = q.pop() {
+            if state.iter().all(|&(y, x)| grid[y][x] == 'S') {
+                return d as i64;
             }
-            for np in nextpos {
-                let nextposyx: Vec<_> = np.iter().map(|np|(np.y, np.x)).collect();
-                if !visited.contains(&nextposyx) {
-                    // println!("     => {np:?}");
 
-                    let all_finished = np.iter().all(|n|grid[n.y][n.x]=='S');
-                    if all_finished {println!("{}",turn.d+1); return turn.d as i64+1}
-
-                    visited.insert(nextposyx);
-                    q.push_back(TurnState { d: turn.d + 1, states: np});
+            for (dy, dx) in [(0,1), (0,-1), (-1,0), (1,0)] {
+                let next: Vec<_> = state.iter().map(|&(y, x)| {
+                    let ny = (y as i32 + dy) as usize;
+                    let nx = (x as i32 + dx) as usize;
+                    if grid[ny][nx] != '#'
+                    {
+                        (ny, nx)
+                    } else {
+                        (y, x)
+                    }
+                }).collect();
+                let nd = d + 1;
+                // println!("{:?} -> {:?}", state, next);
+                if visited.get(&next).is_none_or(|&best| nd < best)
+                {
+                    visited.insert(next.clone(), nd);
+                    q.push(Reverse((nd + h(&next), nd, next)));
                 }
             }
-            // println!("{}, {}", turn[0].d, q.len());
         }
         unreachable!()
     }
 
     let mut ans = 1;
     for i in input {
-        println!("\n\n{}-", vvc2str(&i));
-        ans *= solve(&i);
+        println!("\n{}", vvc2str(&i));
+        let a = solve(&i);
+        println!("{:?}", a);
+        ans*=a;
     }
     ans.to_string()
 }
@@ -1294,6 +1261,4 @@ mod tests {
             assert_eq!(d9a(input), expected, "failed for {file}");
         }
     }
-
-
 }
